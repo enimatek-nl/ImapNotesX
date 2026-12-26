@@ -380,3 +380,21 @@ a shared text with `Ümläute … ß … Ö` still round-trips and survives a re
 Consequence for the release: **v1.5-04 (10503) was already tagged** when this turned up, so the tag
 stays as it is and **v1.5-05 (10504)** carries the fix; the fdroiddata recipe lists only that one
 build entry.
+
+## What was published (2026-12-26)
+
+| Thing | State |
+|---|---|
+| GitHub tags | `v1.5-04` (10503, the five review fixes) and `v1.5-05` (10504, + the folded-title fix); both built by the release workflow, release APK signed with the project key (`d6fbc35e…c22d`, verified with `apksigner`). |
+| fdroiddata MR 54493 | `metadata/nl.enimatek.imapnotesx.yml` on the MR branch = one build entry (v1.5-05 / 10504, `commit: 509bd06b…`), `Categories:` without `Internet`; the repo copy in `fdroid/` is byte-identical. Pipelines of the branch: 3249288329, 3249354819 green. |
+| MR description | screenshot links moved from the `v1.5-01` tag to `main` (new screenshots with the contrast fix), "exactly one Build entry" and the pipeline line brought up to date. |
+| Answers to the tester | notes 4577655770 (per-point fixes, evidence, and the two checks that need a TLS-capable server) and 4577700557 (screenshots, and the editor-text-colour question left open on purpose). |
+| Store screenshots | regenerated on the Pixel 3a (`scripts/dev_screenshots.py`, which grew a serial fix and an editor check that accepts the WebView's DOM ids). |
+
+Still open, all of them needing something this host does not have:
+
+* STARTTLS **positive** test and `SSL/TLS (accept all certificates)` against a self-signed host —
+  GreenMail or Dovecot; asked the tester for their setup.
+* raw 8-bit Subject against a server that really sends unencoded header bytes (unit-tested only).
+* the editor text colour on bright note backgrounds in dark mode (user-settable colour; deliberately
+  untouched, raised on the MR).
