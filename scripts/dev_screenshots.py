@@ -33,14 +33,14 @@ def set_theme(night):
 
 
 def shot(name):
-    out = subprocess.run(["adb", "-s", "emulator-5554", "exec-out", "screencap", "-p"],
-                         capture_output=True)
-    if not out.stdout.startswith(b"\x89PNG"):
-        sys.exit("screencap failed for %s: %s" % (name, out.stderr.decode(errors="replace")))
+    # through the shared adb() helper, so ANDROID_SERIAL/-s picks the device as everywhere else
+    png = adb("exec-out", "screencap", "-p", binary=True)
+    if not png.startswith(b"\x89PNG"):
+        sys.exit("screencap failed for %s" % name)
     path = os.path.join(OUT, name)
     with open(path, "wb") as handle:
-        handle.write(out.stdout)
-    print("%-8s %6d bytes" % (name, len(out.stdout)))
+        handle.write(png)
+    print("%-8s %6d bytes" % (name, len(png)))
 
 
 def note_row(title):
@@ -56,6 +56,24 @@ def note_row(title):
     return False
 
 
+def wait_until(condition, timeout=8.0):
+    end = time.time() + timeout
+    while time.time() < end:
+        if condition():
+            return True
+        time.sleep(0.6)
+    return False
+
+
+def editor_is_open():
+    """True on the note editor screen.
+
+    The editor is a WebView, and the accessibility tree of a WebView shows its DOM ids
+    (container, editor) instead of the Android id `bodyView` - so either marker counts.
+    """
+    return bool(find("bodyView")[1] or find("action_format")[1])
+
+
 def capture(theme_index, night):
     set_theme(night)
     go_home()
@@ -68,15 +86,18 @@ def capture(theme_index, night):
     time.sleep(SETTLE)
     shot("%d.png" % (theme_index * 3 + 2))
 
-    for attempt in range(3):
-        if not note_row(NOTE_TO_OPEN):
-            sys.exit("note %r not found in the list" % NOTE_TO_OPEN)
-        if wait_for("bodyView", timeout=8):
+    for attempt in range(4):
+        if not find("noteTitle")[1]:
+            # not (still) on the notes list: the Back of a previous attempt went further away
+            go_home()
+            open_first_account()
+            time.sleep(SETTLE)
+        if note_row(NOTE_TO_OPEN) and wait_until(editor_is_open):
             break
-        adb("shell", "input", "keyevent", "KEYCODE_BACK")   # still on the list, try again
+        adb("shell", "input", "keyevent", "KEYCODE_BACK")
         time.sleep(1.5)
     else:
-        sys.exit("the editor did not open")
+        sys.exit("the editor of %r did not open" % NOTE_TO_OPEN)
     time.sleep(SETTLE)
     shot("%d.png" % (theme_index * 3 + 3))
     adb("shell", "input", "keyevent", "KEYCODE_BACK")
