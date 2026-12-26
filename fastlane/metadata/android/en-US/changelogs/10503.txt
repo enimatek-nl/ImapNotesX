@@ -1,0 +1,5 @@
+* security: selecting STARTTLS never sends a password in clear text - the app now refuses a server that does not offer STARTTLS instead of falling back to an unencrypted connection
+* import: restoring a backup or sharing several mails at once imports every note, not only the first one
+* titles: titles of notes created by other mail clients are shown correctly, also in Cyrillic and with accents, without garbling titles that were already correct
+* sync: deleting a note is offered to the server right away instead of waiting for the next scheduled sync
+* display: note rows stay readable on bright note backgrounds such as orange or red in dark mode
