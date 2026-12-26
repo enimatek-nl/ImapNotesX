@@ -38,6 +38,7 @@ import nl.enimatek.imapnotesx.Data.OneNote;
 import nl.enimatek.imapnotesx.ImapNotes3;
 import nl.enimatek.imapnotesx.NotesListAdapter;
 import nl.enimatek.imapnotesx.Sync.SyncUtils;
+import nl.enimatek.imapnotesx.R;
 
 import java.io.File;
 import java.io.FileOutputStream;
@@ -76,6 +77,8 @@ public class UpdateThread extends AsyncTask<Object, Void, Boolean> {
     private final NotesDb storedNotes;
     private OneNote currentNote;
     private int indexToDelete;
+    // The notes an InsertMultipleMessages import added, in the order of the uris.
+    private final ArrayList<OneNote> importedNotes = new ArrayList<>();
     private final ArrayList<Uri> uris;
 
     /*
@@ -208,60 +211,66 @@ typesafe.  Make them final to prevent accidental reuse.
 
         // Do we have multiple notes to add?
             if ((action == Action.InsertMultipleMessages)) {
-                Message message;
+                // A restore from the archive, or a share of several mails at once.  All of them have
+                // to be imported: until the F-Droid review of 2026-12-25 this returned inside the
+                // loop, so a backup of five notes came back as exactly one and without an error.
+                int notImported = 0;
                 for (Uri uri : uris) {
                     Log.d(TAG, "Action InsertMultipleMessages:");
-                    message = SyncUtils.ReadMailFromString(ImapNotes3.UriToString(uri));
-                    if (message != null) {
-                        HtmlNote htmlNote = HtmlNote.GetNoteFromMessage(message);
-                        //storedNotes.SetSaveState("", OneNote.SAVE_STATE_SAVING, accountName);
-
-                        Date date = null;
-                        try {
-                            date = message.getSentDate();
-                        } catch (MessagingException e) {
-                            Log.e(TAG, "getSentDate failed: ", e);
-                        }
-                        if (date == null) date = new Date();
-                        SimpleDateFormat sdf = new SimpleDateFormat(Utilities.internalDateFormatString, Locale.ROOT);
-                        String stringDate = sdf.format(date);
-
-                        String subject;
-                        try {
-                            subject = message.getSubject();
-                        } catch (MessagingException e) {
-                            Log.e(TAG, "getSubject failed: ", e);
-                            subject = "subject not found: " + e.getLocalizedMessage();
-                        }
-
-                        currentNote = new OneNote(subject, stringDate, "", accountName, htmlNote.color, OneNote.SAVE_STATE_SAVING);
-                        // Add note to database
-
-                        suid = storedNotes.GetTempNumber(currentNote);
-                        storedNotes.SetSaveState(suid, OneNote.SAVE_STATE_SAVING, accountName);
-                        currentNote.SetUid(suid);
-                        // Here we ask to add the new note to the new note folder
-                        // Must be done AFTER uid has been set in currentNote
-                        Log.d(TAG, "doInBackground body: ");
-                        try {
-                            WriteMailToNew(currentNote, htmlNote.text);
-                        } catch (RuntimeException e) {
-                            // something went wrong; undo all actions in database
-                            storedNotes.RemoveTempNumber(currentNote);
-                            ErrorMsg = "WriteMailToNew failed (discard changes): " + e.getLocalizedMessage();
-                            Log.e(TAG, "WriteMailToNew failed: ", e);
-                            continue;
-                        }
-                        currentNote.SetState(OneNote.SAVE_STATE_OK);
-                        storedNotes.InsertANoteInDb(currentNote);
-
-                        // Add note to noteList but change date format before
-                        String sdate = Utilities.GetShortDateString(date);
-                        currentNote.SetDate(sdate);
-                        indexToDelete = -1;
-                        return true;
+                    Message message = SyncUtils.ReadMailFromString(ImapNotes3.UriToString(uri));
+                    if (message == null) {
+                        Log.e(TAG, "Action InsertMultipleMessages: message could not be read");
+                        notImported++;
+                        continue;
                     }
+                    HtmlNote htmlNote = HtmlNote.GetNoteFromMessage(message);
+
+                    Date date;
+                    try {
+                        date = message.getSentDate();
+                    } catch (MessagingException e) {
+                        Log.e(TAG, "getSentDate failed: ", e);
+                        date = null;
+                    }
+                    if (date == null) date = new Date();
+                    SimpleDateFormat sdf = new SimpleDateFormat(Utilities.internalDateFormatString, Locale.ROOT);
+                    String stringDate = sdf.format(date);
+
+                    // Same title decoding as for a note downloaded from the server.
+                    String subject = HtmlNote.GetSubjectAsTitle(message);
+                    if (subject == null || subject.isEmpty()) subject = "no title";
+
+                    currentNote = new OneNote(subject, stringDate, "", accountName, htmlNote.color, OneNote.SAVE_STATE_SAVING);
+                    // Add note to database
+                    suid = storedNotes.GetTempNumber(currentNote);
+                    storedNotes.SetSaveState(suid, OneNote.SAVE_STATE_SAVING, accountName);
+                    currentNote.SetUid(suid);
+                    // Here we ask to add the new note to the new note folder
+                    // Must be done AFTER uid has been set in currentNote
+                    Log.d(TAG, "doInBackground body: ");
+                    try {
+                        WriteMailToNew(currentNote, htmlNote.text);
+                    } catch (RuntimeException e) {
+                        // This one note is dropped and its database entry undone, the rest of the
+                        // import continues; a partly successful restore must not be thrown away.
+                        storedNotes.RemoveTempNumber(currentNote);
+                        Log.e(TAG, "WriteMailToNew failed: ", e);
+                        currentNote = null;
+                        notImported++;
+                        continue;
+                    }
+                    currentNote.SetState(OneNote.SAVE_STATE_OK);
+                    storedNotes.InsertANoteInDb(currentNote);
+
+                    // Add note to noteList but change date format before
+                    currentNote.SetDate(Utilities.GetShortDateString(date));
+                    importedNotes.add(currentNote);
                 }
+                if (notImported > 0) {
+                    ErrorMsg = ImapNotes3.getAppContext()
+                            .getString(R.string.import_notes_failed, notImported, uris.size());
+                }
+                return !importedNotes.isEmpty();
             }
         return false;
     }
@@ -269,11 +278,21 @@ typesafe.  Make them final to prevent accidental reuse.
     protected void onPostExecute(Boolean result) {
         if (result) {
             if (indexToDelete >= 0) notesList.remove(indexToDelete);
-            if (!(currentNote == null)) notesList.add(0, currentNote);
+            if (!importedNotes.isEmpty()) {
+                // Several notes came in; the newest of them belongs on top and the loop ran through
+                // the uris in order, so they are inserted back to front.
+                for (int i = importedNotes.size() - 1; i >= 0; i--) {
+                    notesList.add(0, importedNotes.get(i));
+                }
+            } else if (!(currentNote == null)) {
+                notesList.add(0, currentNote);
+            }
         }
 
         adapter.notifyDataSetChanged();
-        if (action == Action.Delete) result = false;
+        // A delete reports success too: the note is gone locally and now has to go to the server,
+        // and the caller triggers a sync on success.  Forcing false here is what left a deleted note
+        // on the server until the next scheduled sync (F-Droid review of 2026-12-25).
         listener.onFinishPerformed(result, ErrorMsg);
     }
 

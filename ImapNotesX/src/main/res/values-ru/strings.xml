@@ -251,4 +251,6 @@
     <string name="send_email_chooser">Отправить письмо…</string>
     <string name="select_a_zip_file">Выберите ZIP-файл</string>
     <string name="install_a_file_manager">Пожалуйста, установите файловый менеджер.</string>
+    <string name="sync_error_starttls_unsupported">Этот сервер не поддерживает STARTTLS; подключение отклонено, чтобы не отправлять пароль в незашифрованном виде. Используйте SSL/TLS, если сервер доступен по защищённому порту.</string>
+    <string name="import_notes_failed">Некоторые заметки не удалось импортировать (%1$d из %2$d).</string>
 </resources>

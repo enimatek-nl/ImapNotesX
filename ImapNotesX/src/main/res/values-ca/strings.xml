@@ -251,4 +251,6 @@
     <string name="catalan">Català</string>
     <string name="save_note_failed">No s\'ha pogut desar la nota per motius desconeguts</string>
     <string name="Ukrainian">Ucraïnès</string>
+    <string name="sync_error_starttls_unsupported">Aquest servidor no ofereix STARTTLS; la connexió s\'ha rebutjat per no enviar la contrasenya sense xifrar. Utilitzeu SSL/TLS si el servidor és accessible de manera xifrada.</string>
+    <string name="import_notes_failed">Algunes notes no s\'han pogut importar (%1$d de %2$d).</string>
 </resources>

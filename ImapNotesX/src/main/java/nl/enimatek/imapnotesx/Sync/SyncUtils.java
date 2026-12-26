@@ -41,6 +41,7 @@ import nl.enimatek.imapnotesx.ImapNotes3;
 import nl.enimatek.imapnotesx.ListActivity;
 import nl.enimatek.imapnotesx.Miscs.HtmlNote;
 import nl.enimatek.imapnotesx.Miscs.ImapNotesResult;
+import nl.enimatek.imapnotesx.R;
 
 import org.apache.commons.io.FileUtils;
 
@@ -56,7 +57,6 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
-import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.ArrayList;
 import java.util.Date;
@@ -310,11 +310,13 @@ public class SyncUtils {
             if (proto.equals("imap")) {
                 props.put("mail.imap.ssl.socketFactory", sf);
                 props.put("mail.imap.starttls.enable", "true");
+                props.put("mail.imap.starttls.required", "true");
             }
         } else if (security != Security.None) {
             props.put(String.format("mail.%s.ssl.checkserveridentity", proto), "true");
             if (proto.equals("imap")) {
                 props.put("mail.imap.starttls.enable", "true");
+                props.put("mail.imap.starttls.required", "true");
             }
         }
 
@@ -374,10 +376,27 @@ public class SyncUtils {
         } catch (Exception e) {
             Log.e(TAG, "session failed", e);
             return new ImapNotesResult(ImapNotesResult.ResultCodeException,
-                    e.getLocalizedMessage(),
+                    ConnectionErrorMessage(e),
                     -1);
         }
 
+    }
+
+    /**
+     * The reason a connection failed, in the wording the user can act upon.
+     * <p>
+     * A STARTTLS connection that meets a server without the STARTTLS command now fails on purpose
+     * ({@code mail.imap.starttls.required}) rather than sending the password in clear text, and
+     * JavaMail reports that as "STARTTLS required but not supported by server".  What the user has
+     * to change is the security choice, not the password, so say that instead of quoting JavaMail.
+     */
+    @NonNull
+    private String ConnectionErrorMessage(@NonNull Exception e) {
+        String message = e.getLocalizedMessage();
+        if (message != null && message.contains("STARTTLS")) {
+            return ImapNotes3.getAppContext().getString(R.string.sync_error_starttls_unsupported);
+        }
+        return message == null ? e.toString() : message;
     }
 
     synchronized void DisconnectFromRemote() {
@@ -429,27 +448,11 @@ public class SyncUtils {
 
         // Now update or save the metadata about the message
 
-        String title = "";
-        try {
-            title = notesMessage.getSubject();
-        } catch (Exception e) {
-            Log.e(TAG, "getSubject failed", e);
-        }
-
-        // Some servers (such as posteo.de) don't encode non us-ascii characters in subject
-        // This is a workaround to handle them
-        // "lä ö ë" subject should be stored as =?charset?encoding?encoded-text?=
-        // either =?utf-8?B?bMOkIMO2IMOr?=  -> Quoted printable
-        // or =?utf-8?Q?l=C3=A4 =C3=B6 =C3=AB?=  -> Base64
-        // Hard coding the wrong servers is not possible, as some subjects are correct encoded, and some not
-        try {
-            String[] rawvalue = notesMessage.getHeader("Subject");
-            if (rawvalue != null && rawvalue[0] != null && (!(rawvalue[0].contains("=?utf")))) {
-                title = new String(title.getBytes(StandardCharsets.ISO_8859_1));
-            }
-        } catch (Exception e) {
-            Log.e(TAG, "subject2title failed", e);
-        }
+        // Some servers and clients (such as posteo.de) put the raw bytes of a non us-ascii
+        // subject into the header without encoding it; HtmlNote repairs those and leaves every
+        // correctly encoded subject alone.  Repairing one that was decoded correctly is what
+        // turned "Жизнь" into "?????" in the F-Droid review of 2026-12-25.
+        String title = HtmlNote.GetSubjectAsTitle(notesMessage);
 
         // Get INTERNALDATE.  A note without a (parseable) received date still needs a
         // usable one, so fall back to "now"; storing the format pattern as a value would

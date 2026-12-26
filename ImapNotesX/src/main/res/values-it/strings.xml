@@ -253,4 +253,6 @@
     <string name="install_a_file_manager">Per favore installate un file manager.</string>
     <string name="save_note_failed">Salvataggio della nota non riuscito per motivi sconosciuti</string>
     <string name="Ukrainian">Ucraino</string>
+    <string name="sync_error_starttls_unsupported">Questo server non offre STARTTLS; la connessione è stata rifiutata per non inviare la password in chiaro. Usa SSL/TLS se il server è raggiungibile in modo cifrato.</string>
+    <string name="import_notes_failed">Alcune note non possono essere importate (%1$d di %2$d).</string>
 </resources>

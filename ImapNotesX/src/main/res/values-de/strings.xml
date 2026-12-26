@@ -252,4 +252,6 @@
     <string name="Ukrainian">Ukrainisch</string>
     <string name="next_item">Nächstes Element</string>
     <string name="previous_item">Vorheriges Element</string>
+    <string name="sync_error_starttls_unsupported">Dieser Server bietet kein STARTTLS an; die Verbindung wurde abgelehnt, um Ihr Passwort nicht unverschlüsselt zu übertragen. Verwenden Sie SSL/TLS, falls der Server verschlüsselt erreichbar ist.</string>
+    <string name="import_notes_failed">Einige Notizen konnten nicht importiert werden (%1$d von %2$d).</string>
 </resources>

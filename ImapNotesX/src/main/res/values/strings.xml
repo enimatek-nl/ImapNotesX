@@ -24,6 +24,11 @@
     <string name="finished">Finished</string>
     <string name="i_understand">I understand</string>
     <string name="sync_error_read_only_folder">The notes folder on the server is read-only: notes are downloaded, but changes cannot be uploaded.</string>
+    <!-- A STARTTLS connection that meets a server without the command now fails instead of
+         sending the password in clear; the F-Droid tester review of 2026-12-25 called that
+         fallback silent. -->
+    <string name="sync_error_starttls_unsupported">This server does not offer STARTTLS, so the connection was refused instead of sending your password unencrypted. Use SSL/TLS if the server is reachable on an encrypted port.</string>
+    <string name="import_notes_failed">Some notes could not be imported (%1$d of %2$d).</string>
     <string name="logging_in">Logging into your account…</string>
     <string name="account_already_exists_or_is_null">This Android account/notebook for Imapnotes3 already exists or is invalid</string>
     <string name="account_added">Account has been added</string>

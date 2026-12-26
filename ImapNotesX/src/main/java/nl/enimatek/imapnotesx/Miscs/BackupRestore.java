@@ -328,7 +328,10 @@ public class BackupRestore extends DialogFragment implements SimpleDialog.OnDial
                         Exception e = new Exception("File could not be extracted");
                         throw new RuntimeException(e);
                     } else {
-                        subject = message.getSubject();
+                        // The same title decoding as everywhere else, so the list of the archive
+                        // shows what the notes will be called after the restore.
+                        String decoded = HtmlNote.GetSubjectAsTitle(message);
+                        subject = decoded == null ? "" : decoded;
                         date = DateFormat.getDateTimeInstance().format(message.getSentDate());
                     }
                 } catch (Exception e) {

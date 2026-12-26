@@ -253,4 +253,6 @@
     <string name="send_email_chooser">发送邮件…</string>
     <string name="select_a_zip_file">选择一个 ZIP 文件</string>
     <string name="install_a_file_manager">请安装一个文件管理器。</string>
+    <string name="sync_error_starttls_unsupported">此服务器不提供 STARTTLS；为避免以明文发送密码，连接已被拒绝。如果服务器可通过加密端口访问，请选择 SSL/TLS。</string>
+    <string name="import_notes_failed">部分笔记无法导入（%1$d / %2$d）。</string>
 </resources>

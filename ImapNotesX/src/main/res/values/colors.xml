@@ -30,6 +30,13 @@
     <color name="ResultOkColor">#1B7F5C</color>
     <color name="ResultFailedColor">#B3261E</color>
 
+    <!-- Text of a note list row when the note's own background color leaves the preferred editor
+         text color unreadable (a light editor text on a bright note, for instance).  These two are
+         absolute on purpose: they pair with the note color of the row, not with the light or dark
+         appearance of the app, so they are defined once and not overridden in values-night. -->
+    <color name="NoteRowTextOnLight">#14150E</color>
+    <color name="NoteRowTextOnDark">#F5F5F5</color>
+
     <!-- Backgrounds of the swipe-revealed row actions; must stay readable under a white icon in
          both modes, so they are separate from the note background colors. -->
     <color name="DestructiveActionColor">#B3261E</color>

@@ -251,4 +251,6 @@
     <string name="copyImapFolderName">Před uložením nebo smazáním zkopírovat poznámky do této složky</string>
     <string name="save_note_failed">Uložení poznámky se z neznámých důvodů nezdařilo</string>
     <string name="Ukrainian">Ukrajinština</string>
+    <string name="sync_error_starttls_unsupported">Tento server neposkytuje STARTTLS; připojení bylo zamítnuto, aby nebylo heslo odesláno nešifrovaně. Použijte SSL/TLS, pokud je server dostupný šifrovaně.</string>
+    <string name="import_notes_failed">Některé poznámky nelze importovat (%1$d z %2$d).</string>
 </resources>

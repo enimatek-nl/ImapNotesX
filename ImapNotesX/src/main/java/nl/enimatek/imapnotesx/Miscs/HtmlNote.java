@@ -26,6 +26,7 @@ import android.text.SpannableString;
 import android.util.Log;
 
 import androidx.annotation.NonNull;
+import androidx.annotation.Nullable;
 
 import nl.enimatek.imapnotesx.Data.OneNote;
 
@@ -33,6 +34,10 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
 import java.io.IOException;
+import java.nio.ByteBuffer;
+import java.nio.charset.CharacterCodingException;
+import java.nio.charset.CodingErrorAction;
+import java.nio.charset.StandardCharsets;
 import java.util.Locale;
 import java.util.Objects;
 import java.util.Properties;
@@ -56,7 +61,21 @@ import javax.mail.internet.MimeMultipart;
 public class HtmlNote {
 
     private static final String TAG = "IN_HtmlNote";
+    /**
+     * Log the decoded and the raw Subject of every note title, see GetSubjectAsTitle.  Off by
+     * default because it writes note titles to logcat; switch it on to find out what a server
+     * really put into its headers.
+     */
+    private static final boolean DEBUG_SUBJECT = false;
     private static final Pattern patternBodyBgColor = Pattern.compile("background-color:(.*?);", Pattern.MULTILINE);
+
+    /**
+     * One RFC 2047 encoded word, in any spelling: {@code =?UTF-8?B?...?=}, {@code =?utf-8?q?...?=},
+     * {@code =?iso-8859-1?Q?...?=}.  The charset part never contains a question mark or a space, and
+     * neither does the encoded text: base64 has no question mark and quoted printable writes every
+     * byte that is not printable as {@code =XX}.
+     */
+    private static final Pattern ENCODED_WORD = Pattern.compile("=\\?[^?\\s]+\\?[BbQq]\\?[^?]*\\?=");
 
     public final String text;
     @NonNull
@@ -121,6 +140,73 @@ public class HtmlNote {
             throw e;
         }
         return (message);
+    }
+
+    /**
+     * The Subject of a note as the title of the note, decoded whatever the sender did.
+     * <p>
+     * JavaMail decodes RFC 2047 encoded words and knows the charset they name ({@code UTF-8},
+     * {@code iso-8859-1}, {@code windows-1252}, in any spelling), so for such a subject its answer is
+     * right and has to be left alone.  The repair below is only for servers and clients (such as
+     * posteo.de) that put the raw bytes of a non us-ascii subject into the header; the header parser
+     * reads those as ISO-8859-1, and that has to be undone.
+     * <p>
+     * Doing the repair blindly damages the subjects that were never broken, which is what the F-Droid
+     * review of 2026-12-25 reported: a correctly decoded "Жизнь" has no ISO-8859-1 representation
+     * at all and came back as "?????", and a Latin-1 subject was re-read as UTF-8 into mojibake.  So
+     * the repair is limited to titles that can really be an ISO-8859-1 misreading and whose bytes are
+     * valid UTF-8; everything else is kept exactly as JavaMail decoded it.
+     *
+     * @return the title, or null when the message carries none.
+     */
+    @Nullable
+    public static String GetSubjectAsTitle(@NonNull Message message) {
+        String title;
+        String rawValue;
+        try {
+            title = message.getSubject();
+            String[] raw = message.getHeader("Subject");
+            rawValue = (raw == null || raw.length == 0) ? null : raw[0];
+        } catch (MessagingException e) {
+            Log.e(TAG, "GetSubjectAsTitle failed", e);
+            return null;
+        }
+        if (title == null) {
+            return null;
+        }
+        if (DEBUG_SUBJECT) {
+            // Worth keeping: which of the three shapes a server really sent is the question this
+            // method has to answer, and it cannot be answered from a bug report without it.
+            Log.d(TAG, "GetSubjectAsTitle: decoded=<" + title + "> raw=<" + rawValue + ">");
+        }
+        if (rawValue != null && ENCODED_WORD.matcher(rawValue).find()) {
+            // The sender encoded the header, JavaMail decoded it: nothing to do.
+            return title;
+        }
+        // Bytes that a header parser read as ISO-8859-1 can only ever have become characters of that
+        // charset.  A title with anything above U+00FF therefore was decoded from an encoded word -
+        // on an IMAP message getHeader() hands back the ENVELOPE value, which is already decoded, so
+        // the absence of an encoded word proves nothing.  Converting such a title anyway is what
+        // turned "Жизнь" into "?????" in the F-Droid review of 2026-12-25.
+        for (int i = 0; i < title.length(); i++) {
+            if (title.charAt(i) > 0x00FF) {
+                return title;
+            }
+        }
+        byte[] bytes = title.getBytes(StandardCharsets.ISO_8859_1);
+        try {
+            // Valid UTF-8 without an encoded word: the sender forgot to encode the header, undo the
+            // ISO-8859-1 reading of it.
+            return StandardCharsets.UTF_8.newDecoder()
+                    .onMalformedInput(CodingErrorAction.REPORT)
+                    .onUnmappableCharacter(CodingErrorAction.REPORT)
+                    .decode(ByteBuffer.wrap(bytes))
+                    .toString();
+        } catch (CharacterCodingException e) {
+            // Not UTF-8, so the subject really was Latin-1 and the reading of it is already right.
+            Log.d(TAG, "GetSubjectAsTitle: keeping the ISO-8859-1 reading of the subject");
+            return title;
+        }
     }
 
     @NonNull

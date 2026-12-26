@@ -251,4 +251,6 @@
     <string name="send_email_chooser">Envoyer un e-mail…</string>
     <string name="select_a_zip_file">Sélectionner un fichier ZIP</string>
     <string name="install_a_file_manager">Veuillez installer un gestionnaire de fichiers.</string>
+    <string name="sync_error_starttls_unsupported">Ce serveur ne propose pas STARTTLS ; la connexion a été refusée afin de ne pas envoyer votre mot de passe en clair. Utilisez SSL/TLS si le serveur est accessible de manière chiffrée.</string>
+    <string name="import_notes_failed">Certaines notes n\'ont pas pu être importées (%1$d sur %2$d).</string>
 </resources>

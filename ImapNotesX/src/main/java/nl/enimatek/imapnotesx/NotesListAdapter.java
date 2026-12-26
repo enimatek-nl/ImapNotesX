@@ -82,6 +82,10 @@ import javax.mail.Message;
  */
 public class NotesListAdapter extends BaseAdapter implements Filterable {
     private static final String TAG = "IN_NotesListAdapter";
+    /** WCAG AA contrast for normal text; below it a row is not readable. */
+    private static final double MIN_TEXT_CONTRAST = 4.5;
+    /** How far the snippet of a row is faded into the background colour of the note. */
+    private static final float SNIPPET_FADE = 0.5f;
     private final Context mContext;
     private final int[] mTo;
     private final String[] mFrom;
@@ -411,6 +415,25 @@ public class NotesListAdapter extends BaseAdapter implements Filterable {
         v.setTextColor(txtColor);
     }
 
+    /**
+     * The colour to write {@code preferred} on a row painted in {@code background}.
+     * <p>
+     * A row carries the colour of its note, while the text colour is the preference of the editor.
+     * Those two do not always go together: dark mode yellow is #D7BD16 and the dark mode editor text
+     * is nearly white, which is a contrast of about 1.7:1 - the tester review of 2026-12-25 could not
+     * read such a row.  Keep the preferred colour as long as it reaches the WCAG AA contrast, and
+     * otherwise take dark or light text by the brightness of the note colour itself.
+     */
+    @ColorInt
+    private int ReadableTextColor(@ColorInt int preferred, @ColorInt int background) {
+        if (ColorUtils.calculateContrast(preferred, background) >= MIN_TEXT_CONTRAST) {
+            return preferred;
+        }
+        return ColorUtils.calculateLuminance(background) >= 0.5
+                ? mContext.getColor(R.color.NoteRowTextOnLight)
+                : mContext.getColor(R.color.NoteRowTextOnDark);
+    }
+
     public Filter getFilter() {
         if (mFilter == null) {
             mFilter = new SimpleFilter();
@@ -529,11 +552,13 @@ public class NotesListAdapter extends BaseAdapter implements Filterable {
                         // ifs since a lot of views are TextViews (e.g. CheckBoxes).
                         setViewText((TextView) v, text);
                         if (to[i] == R.id.noteSnippet) {
-                            // the text behind the title is secondary, so it stays faded
-                            setTxtColor((TextView) v, ColorUtils.blendARGB(txtColor, bgColorNr, 0.5f));
+                            // The text behind the title is secondary, so it stays faded - but only as
+                            // far as the background of the row allows.
+                            setTxtColor((TextView) v,
+                                    ReadableTextColor(ColorUtils.blendARGB(txtColor, bgColorNr, SNIPPET_FADE), bgColorNr));
                         } else {
                             // note name and date
-                            setTxtColor((TextView) v, txtColor);
+                            setTxtColor((TextView) v, ReadableTextColor(txtColor, bgColorNr));
                         }
                         setBgColor(rowContent, bgColorNr);
 
