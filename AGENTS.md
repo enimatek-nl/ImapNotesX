@@ -179,11 +179,18 @@ constraints that are easy to break:
   resulting JavaMail error is translated to `R.string.sync_error_starttls_unsupported` by
   `SyncUtils.ConnectionErrorMessage`, which also strips the `(FATAL)` protocol marker for
   `R.string.sync_error_login`.
-- **A note title is decoded in exactly one place**: `HtmlNote.GetSubjectAsTitle()` — RFC 2047
-  encoded-words (any charset, JavaMail decoder) and raw 8-bit subjects repaired **only** when the
-  header is all Latin-1 *and* its bytes are valid UTF-8 (ISO-8859-1 titles must survive; a naive
-  Latin-1→UTF-8 "fix" garbles correct headers and double-encodes `=?UTF-8?B?…?=`). Used by
-  `SyncUtils.handleRemoteNotes`, `UpdateThread` (move to deleted folder) and `BackupRestore`.
+- **A note title is decoded in exactly one place**: `HtmlNote.GetSubjectAsTitle()` — it reads the
+  **raw** Subject (`getHeader("Subject")`; `getRawSubject()` and the charset overload of `getHeader`
+  do not exist in `com.sun.mail:android-mail`) and decodes the RFC 2047 encoded words itself with
+  `DecodeEncodedWords()`, because **JavaMail decodes only the first encoded word of a group**: a
+  client folding a long subject emits `=?utf-8?q?a?==?utf-8?q?b?=` and `getSubject()` hands back half
+  of it still encoded. The same pass runs over `getSubject()` too (an IMAP server may deliver the
+  title already decoded in its ENVELOPE, where the raw reading shows no encoded word), Base64
+  payloads are validated before decoding (JavaMail's decoder drops invalid characters silently), and
+  a raw 8-bit subject is repaired **only** when the header is all Latin-1 *and* its bytes are valid
+  UTF-8 (ISO-8859-1 titles must survive; a naive Latin-1→UTF-8 "fix" garbles correct headers and
+  turned `Жизнь` into `?????`). Used by `SyncUtils.handleRemoteNotes`, `UpdateThread` (move to
+  deleted folder) and `BackupRestore`; re-check with `scripts/title_matrix/run.sh`.
 - **A local delete is reported as success** (`UpdateThread`), because `ListActivity.onPostExecute`
   only requests a sync when the write succeeded — forcing failure there left the deletion local
   until the next scheduled sync.

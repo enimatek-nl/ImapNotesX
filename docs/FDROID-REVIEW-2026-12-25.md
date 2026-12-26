@@ -338,3 +338,45 @@ to measure it against a real mailbox.
 * `./gradlew lintDebug` grows by 10 `MissingTranslation` errors (2 new base strings × the 5 empty
   locale files `values-bn-rIN`, `values-hi`, `values-ja`, `values-pl`, `values-ta`); expected while
   those files stay empty, see AGENTS.md.
+
+## Second round — the folded subject (found by the title matrix, 2026-12-26)
+
+To answer the review with more than reasoning, the title paths were put through a byte matrix on
+the JVM: raw 8-bit UTF-8 / ISO-8859-1 / windows-1252 in the header, and encoded words in every
+spelling.  Two rows of that matrix failed, and they were not the review's cases:
+
+```
+=?utf-8?q?Pr=C3=BCfung?==?utf-8?q?_mit_Anhang?=   ->  Prüfung=?utf-8?q?_mit_Anhang?=
+=?UTF-8?B?a?=?UTF-8?B?b?= …  (any two words without whitespace between them)
+```
+
+**JavaMail decodes only the first encoded word of a group.** `MimeUtility.decodeText` works through
+a header value part by part and gives up at a second `=?…?=` that follows the first without
+whitespace - which is exactly how Gmail and Thunderbird fold a long subject, and what the reviewer's
+"some titles are half encoded" reports look like.  Three probe notes in the mock mailbox proved it
+on the phone with the v1.5-04 build: the list rows read `Prüfung=?utf-8?q?_mit_Anhang?=` and
+`Die Notiz=?iso-8859-1?Q?_m=FCht?= Akkorde`.
+
+`HtmlNote` now does the decoding itself instead of trusting `getSubject()`:
+
+* `GetRawSubjectHeader()` reads the raw header (`getHeader("Subject")`; the charset argument of
+  `getHeader` and `getRawSubject()` do not exist in the Android build of JavaMail),
+* `DecodeEncodedWords()` reads every encoded word of that value - Base64 or quoted-printable via
+  JavaMail's codec streams, then the bytes in the charset the word names, with the RFC 2231
+  `UTF-8*EN` suffix cut off - and applies the RFC 2047 rule that whitespace between two encoded
+  words is folding rather than text,
+* an encoded word whose payload is not valid Base64 is left visible, because JavaMail's decoder
+  silently drops the invalid characters and would turn a readable title into garbage,
+* the same pass runs over `getSubject()` too: an IMAP server can deliver the title already decoded
+  in its ENVELOPE, and the raw reading of that carries no encoded word to trigger the first branch
+  (this is why the first attempt at the fix changed nothing on the phone).
+
+The matrix is kept as `scripts/title_matrix/` (`run.sh`, 15 cases, plain JVM against the app's own
+debug classes) - the repo has no test harness and this is the cheapest way to keep the answer to
+"what does a title do with X in it" checkable.  After the fix, on the phone through a real IMAP
+sync: `Prüfung mit Anhang`, `Пример`, `Die Notiz müht Akkorde`, and the six seeded notes unchanged;
+a shared text with `Ümläute … ß … Ö` still round-trips and survives a refresh.
+
+Consequence for the release: **v1.5-04 (10503) was already tagged** when this turned up, so the tag
+stays as it is and **v1.5-05 (10504)** carries the fix; the fdroiddata recipe lists only that one
+build entry.
