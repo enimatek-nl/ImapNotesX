@@ -17,9 +17,9 @@ Binaries:
   https://github.com/enimatek-nl/ImapNotesX/releases/download/%v/ImapNotesX-%v-release.apk
 
 Builds:
-  - versionName: v1.5-04
-    versionCode: 10503
-    commit: 87e7d1ff32ae55c8b2ce30f1db07076a6bb1d0d3
+  - versionName: v1.5-05
+    versionCode: 10504
+    commit: 509bd06bb2502861bf241b0971a393b81ae9b24a
     subdir: ImapNotesX
     gradle:
       - yes
@@ -29,5 +29,5 @@ AllowedAPKSigningKeys: d6fbc35ed491e0305e87aaa7f4860975db0ed6796e41951add742940b
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[\d.-]+$
-CurrentVersion: v1.5-04
-CurrentVersionCode: 10503
+CurrentVersion: v1.5-05
+CurrentVersionCode: 10504
