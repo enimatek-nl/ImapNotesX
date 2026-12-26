@@ -398,3 +398,43 @@ Still open, all of them needing something this host does not have:
 * raw 8-bit Subject against a server that really sends unencoded header bytes (unit-tested only).
 * the editor text colour on bright note backgrounds in dark mode (user-settable colour; deliberately
   untouched, raised on the MR).
+
+## Third round — the STARTTLS error wording (tester follow-up 2026-12-26 16:05)
+
+`fearmikey` ran the two checks this host could not do, with the v1.5-05 APK from the MR pipeline:
+
+| Server | Security setting | Result |
+|---|---|---|
+| STARTTLS, trusted certificate | STARTTLS | works, `LOGIN` only after the TLS 1.3 handshake |
+| STARTTLS, self-signed | STARTTLS (accept all certificates) | works, `LOGIN` only inside TLS |
+| TLS, self-signed | SSL/TLS (accept all certificates) | works |
+| TLS, self-signed | SSL/TLS | refused, no `LOGIN` |
+| STARTTLS, self-signed | STARTTLS | refused, no `LOGIN` — **but with the wrong message** |
+| No STARTTLS offered | STARTTLS (accept all certificates) | refused after `CAPABILITY`, clear message |
+
+So both open questions are closed positively, and the encoded/folded/raw-UTF-8 titles are now also
+confirmed on a device. One finding stayed:
+
+**`ConnectionErrorMessage` over-matched.** It mapped every exception message containing `STARTTLS`
+to `sync_error_starttls_unsupported` ("this server does not offer STARTTLS"), but a failed TLS
+handshake also arrives as JavaMail's `MessagingException("STARTTLS failure")` wrapping
+`ProtocolException("STARTTLS failure")` wrapping the `SSLHandshakeException` - so an untrusted
+certificate was reported as "does not offer STARTTLS", which is not what the user has to fix.
+
+**Fix (v1.5-06):** map only JavaMail's own "not support" wording (thrown by `IMAPStore` when the
+CAPABILITY lacks the command); for every other STARTTLS failure walk the cause chain to the deepest
+message and report that - the certificate problem then surfaces as "Trust anchor for certification
+path not found.", exactly like the SSL/TLS modes already show it.
+
+**Reproduced and verified here** with the new `scripts/mock_starttls_proxy.py` (see its docstring):
+it adds STARTTLS to the mock's CAPABILITY, answers the command and relays the decrypted bytes -
+the tester's GreenMail-proxy setup rebuilt with stdlib Python. On the Pixel 3a:
+
+| Scenario | Expected | Result |
+|---|---|---|
+| STARTTLS against the bare mock (no STARTTLS) | own STARTTLS message | ✅ unchanged |
+| STARTTLS against the proxy (self-signed) | certificate error | ✅ "Trust anchor for certification path not found." |
+| STARTTLS (accept all certificates) against the proxy | login + sync | ✅ "Account has been added", sync over TLS |
+
+Not needed from the tester again; asks still standing from round one: nothing beyond their own
+"not repeated" list (restore, delete, dark-mode colours, physical device).

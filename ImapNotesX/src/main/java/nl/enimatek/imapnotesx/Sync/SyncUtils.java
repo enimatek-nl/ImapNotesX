@@ -389,12 +389,32 @@ public class SyncUtils {
      * ({@code mail.imap.starttls.required}) rather than sending the password in clear text, and
      * JavaMail reports that as "STARTTLS required but not supported by server".  What the user has
      * to change is the security choice, not the password, so say that instead of quoting JavaMail.
+     * <p>
+     * Other failures mention STARTTLS without meaning "not offered": a failed TLS handshake comes
+     * back nested two levels deep - JavaMail's {@code MessagingException("STARTTLS failure")} wrapping
+     * the {@code ProtocolException} of {@code IMAPProtocol.startTLS()}, which in turn carries the real
+     * reason, e.g. an untrusted certificate (report by the F-Droid tester, 2026-12-26).  The
+     * certificate is what the user has to look at there, so follow the cause chain to the deepest
+     * message that is not another STARTTLS wrapper and report that, as the SSL/TLS modes already do;
+     * only JavaMail's own "not supported" wording maps to the message above.
      */
     @NonNull
     private String ConnectionErrorMessage(@NonNull Exception e) {
         String message = e.getLocalizedMessage();
         if (message != null && message.contains("STARTTLS")) {
-            return ImapNotes3.getAppContext().getString(R.string.sync_error_starttls_unsupported);
+            if (message.contains("not support")) {
+                return ImapNotes3.getAppContext().getString(R.string.sync_error_starttls_unsupported);
+            }
+            String detailed = null;
+            for (Throwable cause = e.getCause(); cause != null; cause = cause.getCause()) {
+                String causeMessage = cause.getLocalizedMessage();
+                if (causeMessage != null && !causeMessage.isEmpty() && !causeMessage.contains("STARTTLS")) {
+                    detailed = causeMessage; // keep walking down to the deepest reason
+                }
+            }
+            if (detailed != null) {
+                return detailed;
+            }
         }
         return message == null ? e.toString() : message;
     }

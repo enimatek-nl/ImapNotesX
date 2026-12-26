@@ -175,10 +175,15 @@ constraints that are easy to break:
 - **STARTTLS is required, never optional.** `SyncUtils.ConnectToRemote` sets
   `mail.<proto>.starttls.required=true` next to `starttls.enable` (both the plain and the
   accept-all-certs branch): without `required`, JavaMail silently continues in **plain text** when
-  the server does not offer STARTTLS, which leaks the login (F-Droid review 2026-12-25). The
-  resulting JavaMail error is translated to `R.string.sync_error_starttls_unsupported` by
-  `SyncUtils.ConnectionErrorMessage`, which also strips the `(FATAL)` protocol marker for
-  `R.string.sync_error_login`.
+  the server does not offer STARTTLS, which leaks the login (F-Droid review 2026-12-25).
+  `SyncUtils.ConnectionErrorMessage` maps JavaMail's own "STARTTLS required but **not supported** by
+  server" wording to `R.string.sync_error_starttls_unsupported` — and only that: every later failure
+  that merely mentions STARTTLS is JavaMail's wrapper of a failed TLS handshake
+  (`MessagingException("STARTTLS failure")` → `ProtocolException("STARTTLS failure")` → real cause),
+  so the message walks the cause chain down to the deepest reason and reports e.g. "Trust anchor for
+  certification path not found." instead of falsely claiming the server lacks STARTTLS (tester
+  follow-up 2026-12-26; verify with `scripts/mock_starttls_proxy.py`). It also strips the `(FATAL)`
+  protocol marker for `R.string.sync_error_login`.
 - **A note title is decoded in exactly one place**: `HtmlNote.GetSubjectAsTitle()` — it reads the
   **raw** Subject (`getHeader("Subject")`; `getRawSubject()` and the charset overload of `getHeader`
   do not exist in `com.sun.mail:android-mail`) and decodes the RFC 2047 encoded words itself with
@@ -285,6 +290,7 @@ Everything needed to test the app without a real mailbox (all plain Python 3, no
 ```sh
 python3 scripts/mock_imap_seed.py                 # (re)create dev/mock_mailbox/*.eml (gitignored)
 python3 scripts/mock_imap_server.py --port 1143 --state /tmp/mock_state.json &
+python3 scripts/mock_starttls_proxy.py --listen 1144 --backend-port 1143 &   # STARTTLS front-end
 python3 scripts/dev_setup_account.py --reinstall --name "My Notes"
 python3 scripts/dev_screenshots.py                # the six fastlane phoneScreenshots
 ```
@@ -308,6 +314,16 @@ com.apple.mail-note`, UUID, background-coloured body, `#tags`) into `dev/mock_ma
   deletion cost a debug session). Header values placed into ENVELOPE quoted strings must be **free
   of CR/LF**: a multi-line Subject would otherwise land raw inside the quoted string and abort
   JavaMail's parse ("Failed to load IMAP envelope").
+- **`scripts/mock_starttls_proxy.py`** is a plaintext-relay front-end that makes the mock speak
+  STARTTLS (DEV ONLY, self-signed cert generated with openssl under `/tmp`): it advertises STARTTLS
+  in the CAPABILITY line, answers the command with OK and wraps the client socket, then relays the
+  decrypted bytes to the mock. That is the only way to test the three STARTTLS outcomes here:
+  plain *STARTTLS* must fail with the certificate error, *STARTTLS (accept all certificates)* must
+  connect, and against the bare mock (no proxy) the "does not offer STARTTLS" refusal must remain.
+  Two Python traps cost a debug session: a `socket` has no `readline()` (use `makefile("rb")`), and
+  a `makefile` **snapshots the socket timeout at creation**, so the post-upgrade relay must use the
+  raw socket after resetting `settimeout(None)` — otherwise every idle 250 ms the relay dies with
+  "cannot read from timed out object" and the app sees "Connection dropped by server?".
 - **`scripts/dev_setup_account.py`** drives the whole account-setup form through `uiautomator`
   (`--reinstall` also drops stray AccountManager accounts, `--wipe` removes them through the swipe
   row, `--name` may be repeated). Non-obvious: the port field and security spinner live behind

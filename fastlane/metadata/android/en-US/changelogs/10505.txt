@@ -1,0 +1,1 @@
+a TLS error during STARTTLS (e.g. an untrusted certificate) is now reported as what it actually is; "this server does not offer STARTTLS" only appears when the server really lacks the command
