@@ -29,7 +29,7 @@ there is **no "all accounts" screen any more**. See [Screen & navigation archite
 - **Gradle wrapper 9.7**, **AGP 9.3.1**, `foojay-resolver-convention` plugin (auto-downloads JDK toolchain).
 - `compileSdk 37`, `targetSdk 35`, `minSdk 25`, namespace `nl.enimatek.imapnotesx`,
   applicationId `nl.enimatek.imapnotesx`.
-- **`versionCode` / `versionName` live in `AndroidManifest.xml`** (root `<manifest>` attrs), not in `build.gradle` (currently `10502` / `v1.5-03`).
+- **`versionCode` / `versionName` live in `AndroidManifest.xml`** (root `<manifest>` attrs), not in `build.gradle` (currently `10503` / `v1.5-04`).
 - UI stack: `androidx.appcompat` 1.8.0 + Material 1.14.0 (`ImapNotesTheme`, light/dark via `values-night`), `swiperefreshlayout` 1.2.0, `androidx.preference` 1.2.1.
 - Key libraries (`ImapNotesX/build.gradle`):
     - `com.sun.mail:android-mail` / `android-activation` 1.6.8 — JavaMail (IMAP client + MIME parsing)
@@ -172,6 +172,21 @@ constraints that are easy to break:
 
 ## Sync behaviour worth knowing
 
+- **STARTTLS is required, never optional.** `SyncUtils.ConnectToRemote` sets
+  `mail.<proto>.starttls.required=true` next to `starttls.enable` (both the plain and the
+  accept-all-certs branch): without `required`, JavaMail silently continues in **plain text** when
+  the server does not offer STARTTLS, which leaks the login (F-Droid review 2026-12-25). The
+  resulting JavaMail error is translated to `R.string.sync_error_starttls_unsupported` by
+  `SyncUtils.ConnectionErrorMessage`, which also strips the `(FATAL)` protocol marker for
+  `R.string.sync_error_login`.
+- **A note title is decoded in exactly one place**: `HtmlNote.GetSubjectAsTitle()` — RFC 2047
+  encoded-words (any charset, JavaMail decoder) and raw 8-bit subjects repaired **only** when the
+  header is all Latin-1 *and* its bytes are valid UTF-8 (ISO-8859-1 titles must survive; a naive
+  Latin-1→UTF-8 "fix" garbles correct headers and double-encodes `=?UTF-8?B?…?=`). Used by
+  `SyncUtils.handleRemoteNotes`, `UpdateThread` (move to deleted folder) and `BackupRestore`.
+- **A local delete is reported as success** (`UpdateThread`), because `ListActivity.onPostExecute`
+  only requests a sync when the write succeeded — forcing failure there left the deletion local
+  until the next scheduled sync.
 - **Read-only mailbox is a supported state.** `SyncUtils.OpenRemoteIMAPNotesFolder(mode)` honours
   its mode and falls back to `READ_ONLY` on `ReadOnlyFolderException`, remembering it
   (`SyncUtils.RemoteFolderIsReadOnly()`); `ConnectToRemote` opens the folder for writing at the start
@@ -327,7 +342,7 @@ com.apple.mail-note`, UUID, background-coloured body, `#tags`) into `dev/mock_ma
   with an `AlertDialog`, and leaving a dirty editor asks `made_changes`/`save_changes`. Do not add
   Snackbar-Undo for these: the confirmed popup _is_ the flow, and deleting additionally moves the
   `.eml` to `deleted/` and updates the database, which cannot simply be rolled back.
-- Colors that represent **note backgrounds** (`blue`, `yellow`, `green`, `red`, `brown`, `gray`, `pink`, `black`, `white`, `none`) are referenced by _name_ at runtime; never rename or delete them. Status/action colors are separate (`ResultOkColor`, `ResultFailedColor`, `DestructiveActionColor`, `EditActionColor`) and must be defined in **both** `values/colors.xml` and `values-night/colors-night.xml` — the note colours invert in dark mode and must not be reused for UI status.
+- Colors that represent **note backgrounds** (`blue`, `yellow`, `green`, `red`, `brown`, `gray`, `pink`, `black`, `white`, `none`) are referenced by _name_ at runtime; never rename or delete them. `NotesListAdapter` resolves each row's text colour against the note's own background (`ColorUtils.calculateContrast`, threshold 4.5) between `@color/NoteRowTextOnLight` and `@color/NoteRowTextOnDark` — both defined only in `values/colors.xml`, **deliberately not overridden in `values-night`**, because the choice depends on the row background, not on the app theme. Status/action colors are separate (`ResultOkColor`, `ResultFailedColor`, `DestructiveActionColor`, `EditActionColor`) and must be defined in **both** `values/colors.xml` and `values-night/colors-night.xml` — the note colours invert in dark mode and must not be reused for UI status.
 - Back navigation: `enableOnBackInvokedCallback="true"` is set, so prefer the androidx `OnBackPressedDispatcher` (as `NoteDetailActivity` does) over an `onBackPressed()` override. **Deliberate exception:** `AccountConfigurationActivity` must extend `AccountAuthenticatorActivity` (the sync framework's `addAccount` hands it an `AccountAuthenticatorResponse`), so it has no androidx dispatcher — it hand-rolls `AppCompatDelegate` (`getDelegate()` wrappers) and uses the _platform_ `OnBackInvokedDispatcher` on API 33+ (callback kept in an `Object` field so the class still loads on lower APIs) plus an `onBackPressed()` override for the older APIs. Don't 'modernise' that away; migrating the base class is a separate, risky change.
 - The manifest's explanatory TODO comment about `StubProvider` is a known-unknown — don't delete it blindly. `android:supportsRtl="false"` and `WRITE_EXTERNAL_STORAGE` (with `maxSdkVersion="32"`) are kept on purpose: RTL mirroring of the swipe-reveal rows is untested, and `BackupRestore` writes its zip archive to the public `Documents/` on API 25–32.
 

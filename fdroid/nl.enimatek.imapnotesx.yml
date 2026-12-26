@@ -1,6 +1,5 @@
 Categories:
   - Email
-  - Internet
   - Note
   - Writing
 License: GPL-3.0-only
@@ -18,9 +17,9 @@ Binaries:
   https://github.com/enimatek-nl/ImapNotesX/releases/download/%v/ImapNotesX-%v-release.apk
 
 Builds:
-  - versionName: v1.5-03
-    versionCode: 10502
-    commit: 442b2b0536cedddaeb94fc2a7aec59f613414215
+  - versionName: v1.5-04
+    versionCode: 10503
+    commit: 87e7d1ff32ae55c8b2ce30f1db07076a6bb1d0d3
     subdir: ImapNotesX
     gradle:
       - yes
@@ -30,5 +29,5 @@ AllowedAPKSigningKeys: d6fbc35ed491e0305e87aaa7f4860975db0ed6796e41951add742940b
 
 AutoUpdateMode: Version
 UpdateCheckMode: Tags ^v[\d.-]+$
-CurrentVersion: v1.5-03
-CurrentVersionCode: 10502
+CurrentVersion: v1.5-04
+CurrentVersionCode: 10503

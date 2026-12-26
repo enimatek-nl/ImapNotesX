@@ -118,6 +118,7 @@ upstream v1.4-07  -> versionCode 10407
 fork     v1.5-01  -> versionCode 10500   (first ImapNotesX release)
 fork     v1.5-02  -> versionCode 10501
 fork     v1.5-03  -> versionCode 10502
+fork     v1.5-04  -> versionCode 10503
 ```
 
 ## Fork-specific notes
