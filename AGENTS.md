@@ -385,6 +385,14 @@ com.apple.mail-note`, UUID, background-coloured body, `#tags`) into `dev/mock_ma
       Once upstream merges `upstream-pr`, `git rebase upstream/master` on `main` drops those
       commits as duplicates. Old upstream feature branches (`hashtag`, `Attachment`, …) are kept
       as-is; don't build on them.
+- GitLab credentials **are** on this host for fdroiddata work: a PAT with `api` scope at
+  `~/.config/gitlab/token` (user `enimatek-nl`). The MR recipe file lives in the fork
+  `enimatek-nl/fdroiddata`, branch `nl.enimatek.imapnotesx`; update it via
+  `PUT /api/v4/projects/enimatek-nl%2Ffdroiddata/repository/files/metadata%2Fnl.enimatek.imapnotesx.yml`
+  (base64 content, commit message `nl.enimatek.imapnotesx: <name> (<code>)`) and answer testers via
+  `POST /api/v4/projects/36528/merge_requests/54493/notes`. Note: the MR notes/discussions REST API
+  is 401 for anonymous callers; with the token it works, and GraphQL works anonymously for public
+  data. Pipelines of MR commits run on the **fork** project, not on fdroid/fdroiddata.
 - Release flow: write `fastlane/metadata/android/en-US/changelogs/<versionCode>.txt`, then
   `scripts/release.sh <versionName> <versionCode>` (bumps the manifest, builds, commits, tags,
   pushes). GitHub Actions then attaches the release APK to the tag; F-Droid's buildbot builds the

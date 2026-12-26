@@ -444,5 +444,5 @@ Not needed from the tester again; asks still standing from round one: nothing be
 | Thing | State |
 |---|---|
 | GitHub | `v1.5-06` (10505, `d1b283e0`) tagged; release APK verified signed with `d6fbc35e…c22d` (apksigner). |
-| fdroiddata MR 54493 | recipe on the MR branch must become one build entry v1.5-06 / 10505 / `commit: d1b283e0…` (repo copy `fdroid/` is byte-identical) — needs the GitLab web UI; pipeline must stay green incl. the reproducible-build check. |
-| Reply to the tester | per-point answer: the wording fix, the three verified STARTTLS scenarios, thanks for the TLS matrix and the GreenMail front-end recipe. |
+| fdroiddata MR 54493 | recipe on the MR branch = one build entry v1.5-06 / 10505 / `commit: d1b283e0…` (repo copy `fdroid/` byte-identical); branch pipeline 3250412139 green incl. "compared built binary to supplied reference binary successfully". |
+| Reply to the tester | posted as note 4579274165: the wording fix, the three verified STARTTLS scenarios, thanks for the TLS matrix and the GreenMail front-end recipe. |
