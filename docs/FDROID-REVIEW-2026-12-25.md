@@ -438,3 +438,11 @@ the tester's GreenMail-proxy setup rebuilt with stdlib Python. On the Pixel 3a:
 
 Not needed from the tester again; asks still standing from round one: nothing beyond their own
 "not repeated" list (restore, delete, dark-mode colours, physical device).
+
+### What was published for the third round (2026-12-26 evening)
+
+| Thing | State |
+|---|---|
+| GitHub | `v1.5-06` (10505, `d1b283e0`) tagged; release APK verified signed with `d6fbc35e…c22d` (apksigner). |
+| fdroiddata MR 54493 | recipe on the MR branch must become one build entry v1.5-06 / 10505 / `commit: d1b283e0…` (repo copy `fdroid/` is byte-identical) — needs the GitLab web UI; pipeline must stay green incl. the reproducible-build check. |
+| Reply to the tester | per-point answer: the wording fix, the three verified STARTTLS scenarios, thanks for the TLS matrix and the GreenMail front-end recipe. |
