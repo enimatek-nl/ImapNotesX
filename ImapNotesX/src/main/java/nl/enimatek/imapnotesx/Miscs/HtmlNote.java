@@ -33,9 +33,13 @@ import nl.enimatek.imapnotesx.Data.OneNote;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
 import java.nio.charset.CharacterCodingException;
+import java.nio.charset.Charset;
 import java.nio.charset.CodingErrorAction;
 import java.nio.charset.StandardCharsets;
 import java.util.Locale;
@@ -56,6 +60,7 @@ import javax.mail.internet.ContentType;
 import javax.mail.internet.MimeBodyPart;
 import javax.mail.internet.MimeMessage;
 import javax.mail.internet.MimeMultipart;
+import javax.mail.internet.MimeUtility;
 
 
 public class HtmlNote {
@@ -75,7 +80,15 @@ public class HtmlNote {
      * neither does the encoded text: base64 has no question mark and quoted printable writes every
      * byte that is not printable as {@code =XX}.
      */
-    private static final Pattern ENCODED_WORD = Pattern.compile("=\\?[^?\\s]+\\?[BbQq]\\?[^?]*\\?=");
+    private static final Pattern ENCODED_WORD =
+            Pattern.compile("=\\?([^?\\s]+)\\?([BbQq])\\?([^?]*)\\?=");
+
+    /**
+     * What a base64 payload may hold.  JavaMail's base64 decoder quietly drops everything else, so
+     * without this check a header that merely looks like an encoded word would be turned into garbage
+     * instead of being left as the readable text it is.
+     */
+    private static final Pattern BASE64_PAYLOAD = Pattern.compile("(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?");
 
     public final String text;
     @NonNull
@@ -162,11 +175,8 @@ public class HtmlNote {
     @Nullable
     public static String GetSubjectAsTitle(@NonNull Message message) {
         String title;
-        String rawValue;
         try {
             title = message.getSubject();
-            String[] raw = message.getHeader("Subject");
-            rawValue = (raw == null || raw.length == 0) ? null : raw[0];
         } catch (MessagingException e) {
             Log.e(TAG, "GetSubjectAsTitle failed", e);
             return null;
@@ -174,14 +184,27 @@ public class HtmlNote {
         if (title == null) {
             return null;
         }
+        String rawValue = GetRawSubjectHeader(message);
         if (DEBUG_SUBJECT) {
             // Worth keeping: which of the three shapes a server really sent is the question this
             // method has to answer, and it cannot be answered from a bug report without it.
             Log.d(TAG, "GetSubjectAsTitle: decoded=<" + title + "> raw=<" + rawValue + ">");
         }
         if (rawValue != null && ENCODED_WORD.matcher(rawValue).find()) {
-            // The sender encoded the header, JavaMail decoded it: nothing to do.
-            return title;
+            // The sender encoded the header, so the raw value is decoded here rather than taken from
+            // JavaMail: JavaMail works through a header word by word and stops at a second encoded
+            // word that follows the first without whitespace, which is exactly how clients fold a
+            // long subject (=?utf-8?q?text1?==?utf-8?q?text2?=).
+            String decoded = DecodeEncodedWords(rawValue);
+            if (decoded != null) {
+                return decoded;
+            }
+        }
+        String completed = DecodeEncodedWords(title);
+        if (completed != null) {
+            // An encoded word left in what JavaMail handed over, without one visible in the raw
+            // value: an IMAP server that put an already decoded title in its ENVELOPE.
+            return completed;
         }
         // Bytes that a header parser read as ISO-8859-1 can only ever have become characters of that
         // charset.  A title with anything above U+00FF therefore was decoded from an encoded word -
@@ -206,6 +229,108 @@ public class HtmlNote {
             // Not UTF-8, so the subject really was Latin-1 and the reading of it is already right.
             Log.d(TAG, "GetSubjectAsTitle: keeping the ISO-8859-1 reading of the subject");
             return title;
+        }
+    }
+
+    /**
+     * The Subject exactly as the server sent it, before any decoding, or null when the message
+     * carries none.  Only this shows whether the sender encoded the header: {@code getSubject()}
+     * hands back what JavaMail made of it, which is decoded as far as JavaMail got.  The one
+     * argument {@code getHeader} is the raw reading of the header, the charset argument (absent in
+     * the Android build of JavaMail) is the decoded one.
+     */
+    @Nullable
+    private static String GetRawSubjectHeader(@NonNull Message message) {
+        try {
+            String[] header = message.getHeader("Subject");
+            return (header == null || header.length == 0) ? null : header[0];
+        } catch (MessagingException | RuntimeException e) {
+            Log.d(TAG, "GetRawSubjectHeader failed", e);
+            return null;
+        }
+    }
+
+    /**
+     * Read a subject that contains RFC 2047 encoded words, leaving the text around them alone.
+     * <p>
+     * This is the decoder JavaMail does not have: it works through a header value part by part and
+     * stops at a second encoded word that follows the first without whitespace, so a long subject a
+     * client folded into {@code =?utf-8?q?text1?==?utf-8?q?text2?=} comes back from it with half of
+     * the subject still encoded.
+     *
+     * @return the text with its encoded words decoded, or null when it holds none at all.
+     */
+    @Nullable
+    private static String DecodeEncodedWords(@NonNull String subject) {
+        Matcher matcher = ENCODED_WORD.matcher(subject);
+        if (!matcher.find()) {
+            return null;
+        }
+        StringBuilder decoded = new StringBuilder();
+        int copied = 0;
+        boolean previousWasWord = false;
+        do {
+            String gap = subject.substring(copied, matcher.start());
+            String word = DecodeEncodedWord(matcher.group(1), matcher.group(2), matcher.group(3));
+            // Whitespace between two encoded words is folding, not text (RFC 2047 section 5.3);
+            // whitespace around a word that stands in ordinary text is kept.
+            if (!(previousWasWord && gap.trim().isEmpty())) {
+                decoded.append(gap);
+            }
+            // An encoded word that cannot be read stays visible instead of swallowing title text.
+            decoded.append(word != null ? word : matcher.group());
+            previousWasWord = word != null;
+            copied = matcher.end();
+        } while (matcher.find());
+        decoded.append(subject, copied, subject.length());
+        return decoded.toString();
+    }
+
+    /**
+     * The text of one encoded word: the payload un-Base64'ed or un-quoted-printable'ed (streams, so
+     * that the bytes stay bytes), then read in the charset the word itself names.  Underscores are
+     * how the Q encoding writes a space.
+     *
+     * @return the text, or null when payload or charset cannot be read.
+     */
+    @Nullable
+    private static String DecodeEncodedWord(@NonNull String charset, @NonNull String encoding,
+                                            @NonNull String payload) {
+        try {
+            boolean base64 = "B".equalsIgnoreCase(encoding);
+            if (base64 && !BASE64_PAYLOAD.matcher(payload).matches()) {
+                Log.d(TAG, "DecodeEncodedWord: <" + payload + "> is not base64, keeping it");
+                return null;
+            }
+            // JavaMail names its codecs, RFC 2047 names them with a single letter; the Q encoding
+            // writes a space as an underscore, which is undone before decoding.
+            String codec = base64 ? "base64" : "quoted-printable";
+            String data = base64 ? payload : payload.replace('_', ' ');
+            InputStream reader = MimeUtility.decode(
+                    new ByteArrayInputStream(data.getBytes(StandardCharsets.ISO_8859_1)), codec);
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+            byte[] buffer = new byte[4096];
+            for (int read = reader.read(buffer); read > 0; read = reader.read(buffer)) {
+                bytes.write(buffer, 0, read);
+            }
+            return new String(bytes.toByteArray(), charsetOf(charset));
+        } catch (IOException | MessagingException | RuntimeException e) {
+            Log.d(TAG, "DecodeEncodedWord: leaving <" + payload + "> as it is: " + e);
+            return null;
+        }
+    }
+
+    /**
+     * The charset an encoded word names, with the RFC 2231 language suffix ({@code UTF-8*EN}) cut
+     * off.  A name Java cannot read is taken as UTF-8, the charset today's clients send.
+     */
+    @NonNull
+    private static Charset charsetOf(@NonNull String charset) {
+        int suffix = charset.indexOf('*');
+        try {
+            return Charset.forName(suffix < 0 ? charset : charset.substring(0, suffix));
+        } catch (RuntimeException e) {
+            return StandardCharsets.UTF_8;
         }
     }
 
