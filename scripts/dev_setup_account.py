@@ -5,6 +5,12 @@ Development helper: used to set up the emulator for screenshots.  Run with
 
     adb -s emulator-5554 shell pm clear nl.enimatek.imapnotesx
     python3 scripts/dev_setup_account.py
+
+On a real device the serial comes from ANDROID_SERIAL (or -s), and the mock server is reached
+through a reverse port forward instead of the emulator alias 10.0.2.2:
+
+    adb -s 975AY0ZGVM reverse tcp:1143 tcp:1143
+    ANDROID_SERIAL=975AY0ZGVM python3 scripts/dev_setup_account.py --server 127.0.0.1
 """
 
 import os
@@ -15,6 +21,27 @@ import time
 
 PKG = "nl.enimatek.imapnotesx"
 ACTIVITY = "nl.enimatek.imapnotesx.AccountListActivity"
+# The device to drive: -s on the command line, else ANDROID_SERIAL, else the emulator.
+SERIAL = os.environ.get("ANDROID_SERIAL", "emulator-5554")
+for _i, _a in enumerate(sys.argv):
+    if _a in ("-s", "--serial") and _i + 1 < len(sys.argv):
+        SERIAL = sys.argv[_i + 1]
+# Where the app finds the mock server: 10.0.2.2 is the emulator's name for the host.
+SERVER = "10.0.2.2"
+PORT = "1143"
+# The security entry to pick in the form; "none" is the first one.
+SECURITY = "none"
+# True when the account check is expected to fail (a negative test): the form result is printed
+# instead of ending the run.
+EXPECT_FAIL = False
+for _i, _a in enumerate(sys.argv):
+    if _a == "--server" and _i + 1 < len(sys.argv):
+        SERVER = sys.argv[_i + 1]
+    if _a == "--port" and _i + 1 < len(sys.argv):
+        PORT = sys.argv[_i + 1]
+    if _a == "--security" and _i + 1 < len(sys.argv):
+        SECURITY = sys.argv[_i + 1]
+EXPECT_FAIL = "--expect-fail" in sys.argv
 APK_DIR = os.path.join(
     os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
     "ImapNotesX",
@@ -34,14 +61,14 @@ FIELDS = [  # (resource id, text to type)
     ("accountnameEdit", "My Notes"),
     ("usernameEdit", "notes"),
     ("passwordEdit", "notes"),
-    ("serverEdit", "10.0.2.2"),
+    ("serverEdit", SERVER),
     ("securitySpinner", None),  # first entry = no encryption
-    ("portnumEdit", "1143"),  # typed after security: it sets the port
+    ("portnumEdit", PORT),  # typed after security: it sets the port
 ]
 
 
 def adb(*args, binary=False):
-    cmd = ["adb", "-s", "emulator-5554"] + list(args)
+    cmd = ["adb", "-s", SERIAL] + list(args)
     out = subprocess.run(cmd, capture_output=True)
     if out.returncode:
         sys.exit(
@@ -54,11 +81,11 @@ def dump():
     """A fresh uiautomator dump.  The dump fails while the screen animates, so retry."""
     path = "/sdcard/window_dump.xml"
     subprocess.run(
-        ["adb", "-s", "emulator-5554", "shell", "rm", "-f", path], capture_output=True
+        ["adb", "-s", SERIAL, "shell", "rm", "-f", path], capture_output=True
     )
     for _ in range(8):
         out = subprocess.run(
-            ["adb", "-s", "emulator-5554", "shell", "uiautomator", "dump", path],
+            ["adb", "-s", SERIAL, "shell", "uiautomator", "dump", path],
             capture_output=True,
         )
         if b"dumped to" in out.stdout:
@@ -101,8 +128,28 @@ def type_text(value):
     adb("shell", "input", "text", "'%s'" % value)
 
 
+def ensure_visible(res_id, tries=3):
+    """Make a field visible: close the keyboard, then scroll the form.
+
+    With the soft keyboard up, the window is resized and uiautomator does not even report the
+    fields below the fold - which differs per device height, so the form is scrolled until the
+    field appears instead of assuming one screen size.
+    """
+    if find(res_id)[1]:
+        return True
+    dismiss_keyboard()
+    if find(res_id)[1]:
+        return True
+    for _ in range(tries):
+        scroll_form_down()
+        if find(res_id)[1]:
+            return True
+    return False
+
+
 def set_field(res_id, value):
     """Focus a field, throw away whatever is in it, then type."""
+    ensure_visible(res_id)
     tap(res_id)
     time.sleep(0.5)
     adb("shell", "input", "keyevent", "KEYCODE_MOVE_END")
@@ -225,31 +272,43 @@ def create_account(name):
                         if not wait_for("portnumEdit", timeout=6):
                             sys.exit("the extended account settings did not open")
         if res_id == "securitySpinner":
+            ensure_visible("securitySpinner")
             tap("securitySpinner")
             time.sleep(1.0)
-            picked = pick_spinner_option("securitySpinner", "none")
+            picked = pick_spinner_option("securitySpinner", SECURITY)
             if picked is None:
-                sys.exit("the security dropdown did not open")
+                sys.exit("the security dropdown did not open (wanted %r)" % SECURITY)
             print("security:", picked)
             time.sleep(0.8)
             continue
         set_field(res_id, value)
         time.sleep(0.2)
     dismiss_keyboard()
+    dismiss_autofill()
     if not wait_for("next", timeout=3):  # the button can be clipped at the fold
         scroll_form_down()
     tap("Next")
-    attrs = wait_for("Account has been added", timeout=25)
-    print("result:", attrs.get("text") if attrs else "TIMEOUT")
+    attrs = None
+    end = time.time() + 25
+    while time.time() < end:
+        dismiss_autofill()  # the password manager prompt lands on top of the result page
+        attrs = find("Account has been added")[1]
+        if attrs or find("resultHeading")[1]:
+            break
+        time.sleep(0.8)
+    heading = find("resultHeading")[1]
+    message = find("resultMessage")[1]
+    print("result:", (attrs or heading or {}).get("text", "TIMEOUT"))
+    if message:
+        print("message:", message.get("text"))
     if not attrs:
-        for res in ("resultHeading", "resultMessage"):
-            _, found = find(res)
-            if found:
-                print("%s: %s" % (res, found.get("text")))
+        if EXPECT_FAIL:
+            return False
         sys.exit(1)
     if find("resultButton")[1]:
         tap("resultButton")
     time.sleep(1.5)
+    return True
 
 
 def alert_present():
@@ -292,6 +351,22 @@ def dismiss_dialog():
     return False
 
 
+def dismiss_autofill():
+    """Refuse the Google Password Manager prompt that appears after a password was typed.
+
+    It covers the account result page, so without this the result is never seen on a device where
+    autofill is enabled (it is not part of the app).
+    """
+    for line in nodes(dump()):
+        attrs = dict(re.findall(r'([\w:.-]+)="([^"]*)"', line))
+        if attrs.get("resource-id", "").endswith("autofill_save_no"):
+            left, top, right, bottom = (int(v) for v in re.findall(r"-?\d+", attrs["bounds"]))
+            adb("shell", "input", "tap", str((left + right) // 2), str((top + bottom) // 2))
+            time.sleep(1.0)
+            return True
+    return False
+
+
 def open_first_account():
     """Open the first account row: that starts the first sync."""
     if not wait_for("rowContent", timeout=15):
@@ -309,10 +384,10 @@ def reinstall(apk):
     """Uninstall and install again - that also drops stray AccountManager accounts."""
     adb("shell", "am", "force-stop", PKG)
     subprocess.run(  # already-uninstalled is fine
-        ["adb", "-s", "emulator-5554", "uninstall", PKG], capture_output=True
+        ["adb", "-s", SERIAL, "uninstall", PKG], capture_output=True
     )
     out = subprocess.run(
-        ["adb", "-s", "emulator-5554", "install", "-g", apk], capture_output=True
+        ["adb", "-s", SERIAL, "install", "-g", apk], capture_output=True
     )
     if b"Success" not in out.stdout:
         sys.exit("install failed: %s" % out.stdout.decode(errors="replace"))
@@ -339,7 +414,8 @@ def main():
     for name in names:
         create_account(name)
         go_home()
-    open_first_account()
+    if "--no-open" not in sys.argv and not EXPECT_FAIL:
+        open_first_account()
 
 
 if __name__ == "__main__":
