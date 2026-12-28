@@ -29,7 +29,7 @@ there is **no "all accounts" screen any more**. See [Screen & navigation archite
 - **Gradle wrapper 9.7**, **AGP 9.3.1**, `foojay-resolver-convention` plugin (auto-downloads JDK toolchain).
 - `compileSdk 37`, `targetSdk 35`, `minSdk 25`, namespace `nl.enimatek.imapnotesx`,
   applicationId `nl.enimatek.imapnotesx`.
-- **`versionCode` / `versionName` live in `AndroidManifest.xml`** (root `<manifest>` attrs), not in `build.gradle` (currently `10504` / `v1.5-05`).
+- **`versionCode` / `versionName` live in `AndroidManifest.xml`** (root `<manifest>` attrs), not in `build.gradle` (currently `10506` / `v1.5-07`).
 - UI stack: `androidx.appcompat` 1.8.0 + Material 1.14.0 (`ImapNotesTheme`, light/dark via `values-night`), `swiperefreshlayout` 1.2.0, `androidx.preference` 1.2.1.
 - Key libraries (`ImapNotesX/build.gradle`):
     - `com.sun.mail:android-mail` / `android-activation` 1.6.8 — JavaMail (IMAP client + MIME parsing)
@@ -389,7 +389,9 @@ com.apple.mail-note`, UUID, background-coloured body, `#tags`) into `dev/mock_ma
   `~/.config/gitlab/token` (user `enimatek-nl`). The MR recipe file lives in the fork
   `enimatek-nl/fdroiddata`, branch `nl.enimatek.imapnotesx`; update it via
   `PUT /api/v4/projects/enimatek-nl%2Ffdroiddata/repository/files/metadata%2Fnl.enimatek.imapnotesx.yml`
-  (base64 content, commit message `nl.enimatek.imapnotesx: <name> (<code>)`) and answer testers via
+  (PUT with **plain-text** `content` — GitLab only decodes base64 when `encoding: base64` is sent too,
+  otherwise the base64 blob itself becomes the file, which burned the 2026-12-28 push; commit message
+  `nl.enimatek.imapnotesx: <name> (<code>)`) and answer testers via
   `POST /api/v4/projects/36528/merge_requests/54493/notes`. Note: the MR notes/discussions REST API
   is 401 for anonymous callers; with the token it works, and GraphQL works anonymously for public
   data. Pipelines of MR commits run on the **fork** project, not on fdroid/fdroiddata.
