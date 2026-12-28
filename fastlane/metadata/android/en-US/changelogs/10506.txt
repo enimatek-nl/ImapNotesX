@@ -1,0 +1,4 @@
+* restoring a backup no longer crashes when the system switches between light and dark mode while the restore dialog is open
+* the restore dialog closes itself when the restore is done or cancelled, instead of leaving the list dimmed
+* restoring into another account than the one on screen now uploads the notes right away instead of waiting for that account's next sync
+* an archive that cannot be read reports an error instead of doing nothing
