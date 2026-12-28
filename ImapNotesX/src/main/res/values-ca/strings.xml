@@ -235,6 +235,7 @@
     <string name="CreateBackup_sum">Arxiva les notes en un fitxer ZIP.</string>
     <string name="RestoreBackup_sum">Recupera una o més notes d\'un fitxer ZIP.</string>
     <string name="no_notes_in_file">L\'arxiu no conté notes vàlides</string>
+    <string name="restore_archive_failed">No s\'ha pogut llegir l\'arxiu: %1$s</string>
     <string name="copyImapFolderName">Copia les notes en aquesta carpeta abans de desar-les o eliminar-les</string>
     <string name="extendedAccountSettings">Configuració ampliada</string>
     <string name="translation">Traducció</string>

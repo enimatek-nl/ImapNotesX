@@ -141,6 +141,14 @@ public class ListActivity extends AppCompatActivity implements BackupRestore.INo
     //@Nullable
     private ListView listview;
     private AsyncTask updateThread;
+    /**
+     * The account an {@code InsertMultipleMessages} update (restore from archive, share of several
+     * mails) wrote its notes into.  {@link #onFinishPerformed} triggers the sync that uploads them
+     * on <em>this</em> account - a restore into another account must not be carried by the
+     * account that happens to be on screen (F-Droid review 2026-12-28).
+     */
+    @Nullable
+    private String restoreTargetAccount = null;
 
     @Override
     public void onDestroy() {
@@ -497,6 +505,7 @@ public class ListActivity extends AppCompatActivity implements BackupRestore.INo
     private void UpdateList(
             ArrayList<Uri> uris,
             String accountName) {
+        restoreTargetAccount = accountName;
         synchronized (ImapNotes3.MainLock) {
             updateThread = new UpdateThread(accountName,
                     this,
@@ -510,8 +519,28 @@ public class ListActivity extends AppCompatActivity implements BackupRestore.INo
 
     @Override
     public void onFinishPerformed(Boolean result, String ErrText) {
+        String target = restoreTargetAccount;
+        restoreTargetAccount = null;
         if (result) {
-            TriggerSync(false);
+            if (target != null && !target.equals(getSelectedAccountName())) {
+                // The imported notes sit in the target account's "new" folder; request the sync
+                // for that account.  The on-screen list also received the imported rows via
+                // UpdateThread.onPostExecute - reload it so the other account's notes vanish.
+                Account account = getAccountFromName(target);
+                if (account != null) {
+                    Log.d(TAG, "onFinishPerformed: syncing restore target " + target);
+                    Bundle extras = new Bundle();
+                    extras.putBoolean(ContentResolver.SYNC_EXTRAS_MANUAL, true);
+                    extras.putBoolean(ContentResolver.SYNC_EXTRAS_EXPEDITED, true);
+                    ContentResolver.cancelSync(account, AUTHORITY);
+                    ContentResolver.requestSync(account, AUTHORITY, extras);
+                } else {
+                    Log.e(TAG, "onFinishPerformed: restore target not found: " + target);
+                }
+                RefreshList();
+            } else {
+                TriggerSync(false);
+            }
         }
         if (!ErrText.isEmpty()) {
             ImapNotes3.ShowMessage(ErrText, listview, 30);

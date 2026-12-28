@@ -232,6 +232,7 @@
     <string name="CreateBackup_sum">Notizen in eine Zip-Datei sichern.</string>
     <string name="RestoreBackup_sum">Einzelne Notizen aus einer Sicherung wiederherstellen.</string>
     <string name="no_notes_in_file">Archiv enthält keine gültigen Notizen</string>
+    <string name="restore_archive_failed">Das Archiv konnte nicht gelesen werden: %1$s</string>
     <string name="select_a_zip_file">ZIP-Datei auswählen</string>
     <string name="install_a_file_manager">Bitte installieren Sie einen Dateimanager.</string>
     <string name="copyImapFolderName">Kopiere Notizen vor dem Speichern oder Löschen in diesen Ordner</string>

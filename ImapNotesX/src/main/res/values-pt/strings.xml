@@ -235,6 +235,7 @@
     <string name="CreateBackup_sum">Arquive as notas em um arquivo ZIP.</string>
     <string name="RestoreBackup_sum">Restaure uma ou mais notas de um arquivo ZIP.</string>
     <string name="no_notes_in_file">O arquivo não contém notas válidas</string>
+    <string name="restore_archive_failed">Não foi possível ler o arquivo: %1$s</string>
     <string name="copyImapFolderName">Copiar as notas para esta pasta antes de salvar ou excluir</string>
     <string name="extendedAccountSettings">Configurações avançadas</string>
     <string name="translation">Tradução</string>

@@ -237,6 +237,7 @@
     <string name="CreateBackup_sum">Lagre notatene i en ZIP-fil.</string>
     <string name="RestoreBackup_sum">Gjenopprett ett eller flere notater fra en ZIP-fil.</string>
     <string name="no_notes_in_file">Arkivet inneholder ingen gyldige notater</string>
+    <string name="restore_archive_failed">Kunne ikke lese arkivet: %1$s</string>
     <string name="copyImapFolderName">Kopier notatene til denne mappen før de lagres eller slettes</string>
     <string name="extendedAccountSettings">Flere innstillinger</string>
     <string name="translation">Oversettelse</string>

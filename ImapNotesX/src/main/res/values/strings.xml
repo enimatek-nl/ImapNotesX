@@ -248,6 +248,7 @@
     <string name="CreateBackup_sum">Archive notes to a zip file.</string>
     <string name="RestoreBackup_sum">Restore one or more notes from a zip file.</string>
     <string name="no_notes_in_file">Archive contains no valid notes</string>
+    <string name="restore_archive_failed">Could not read the archive: %1$s</string>
     <string name="select_a_zip_file">Select a ZIP file</string>
     <string name="install_a_file_manager">Please install a file manager.</string>
     <string name="copyImapFolderName">Copy notes in this folder before saving or deleting</string>

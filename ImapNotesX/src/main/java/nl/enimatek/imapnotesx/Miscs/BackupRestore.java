@@ -67,35 +67,64 @@ public class BackupRestore extends DialogFragment implements SimpleDialog.OnDial
     private static final String PROGRESS_DIALOG_RESTORE = "PROGRESS_DIALOG_RESTORE";
     private static final String PROGRESS_DIALOG_BACKUP = "PROGRESS_DIALOG_BACKUP";
     private static final String DIALOG_RESTORE_NO_FILES = "DIALOG_RESTORE_NO_FILES";
-    private final Uri uri;
-    private final List<String> accountList;
+    private static final String DIALOG_RESTORE_ERROR = "DIALOG_RESTORE_ERROR";
+    // Everything the flow needs travels in the arguments, not in constructor fields: Android
+    // re-creates a DialogFragment with its empty constructor after a configuration change, and
+    // the null constructor fields then crashed it (F-Droid review 2026-12-28).
+    private static final String ARG_URI = "arg_restore_uri";
+    private static final String ARG_ACCOUNTS = "arg_restore_accounts";
     private final List<String> allNotes = new ArrayList<>();
     private final List<String> allMessages = new ArrayList<>();
     private final List<String> allMessageDates = new ArrayList<>();
 
 
-    public BackupRestore(Uri uri, List<String> accountList) {
-        this.uri = uri;
+    public BackupRestore(@NonNull Uri uri, @NonNull List<String> accountList) {
         // The list is the accounts of the app; there is no "all accounts" entry at the front any more.
-        this.accountList = accountList;
+        Bundle args = new Bundle();
+        args.putString(ARG_URI, uri.toString());
+        args.putStringArrayList(ARG_ACCOUNTS, new ArrayList<>(accountList));
+        setArguments(args);
     }
 
     public BackupRestore() {
-        this.uri = null;
-        this.accountList = null;
     }
+
+    @Nullable
+    private Uri getZipUri() {
+        Bundle args = getArguments();
+        String raw = args == null ? null : args.getString(ARG_URI);
+        return raw == null ? null : Uri.parse(raw);
+    }
+
+    @Nullable
+    private List<String> getAccountList() {
+        Bundle args = getArguments();
+        return args == null ? null : args.getStringArrayList(ARG_ACCOUNTS);
+    }
+
     @NonNull
     @Override
     public Dialog onCreateDialog(@Nullable Bundle savedInstanceState) {
         AlertDialog.Builder builder = new AlertDialog.Builder(getActivity());
-        RestoreArchive();
+        // This dialog is only the carrier for the child dialogs of the restore flow.  A
+        // re-created fragment must not restart the flow: its child dialog restores itself from
+        // its own arguments; restarting here would stack a second flow on top (and used to crash,
+        // because the constructor fields are gone after re-creation).
+        if (savedInstanceState == null) {
+            if (getZipUri() == null) {
+                Log.e(TAG, "onCreateDialog: no archive uri in the arguments");
+                dismissAllowingStateLoss();
+            } else {
+                RestoreArchive();
+            }
+        }
         return builder.create();
     }
 
 
     public void RestoreArchive() {
         try {
-            List<String> dirsInZip = ZipUtils.listDirectories(getAppContext(), uri);
+            List<String> dirsInZip = ZipUtils.listDirectories(getAppContext(), getZipUri());
             if (dirsInZip.isEmpty()) dirsInZip.add(""); // old zip format, notes in root
             if (dirsInZip.size() == 1) {
                 SelectNotesDialog(dirsInZip.get(0));
@@ -113,8 +142,15 @@ public class BackupRestore extends DialogFragment implements SimpleDialog.OnDial
                         .show(this, DLG_BACKUP_RESTORE_DIALOG_ACCOUNT);
             }
 
-        } catch (IOException e) {
+        } catch (IOException | RuntimeException e) {
+            // An archive that cannot be read (revoked uri, broken zip) used to leave only a log
+            // line: the carrier dialog stayed on screen, dimming the list with nothing to dismiss.
             Log.e(TAG, "RestoreArchive failed", e);
+            SimpleDialog.build()
+                    .title(R.string.restore_archive)
+                    .msg(getString(R.string.restore_archive_failed, e.getLocalizedMessage()))
+                    .icon(R.drawable.ic_action_restore_archive)
+                    .show(this, DIALOG_RESTORE_ERROR);
         }
     }
     private INotesRestore mCallback;
@@ -184,7 +220,7 @@ public class BackupRestore extends DialogFragment implements SimpleDialog.OnDial
                 allNotes,
                 allMessages,
                 allMessageDates,
-                uri);
+                getZipUri());
         task.execute();
 
         boolean cancelable = true;
@@ -226,7 +262,7 @@ public class BackupRestore extends DialogFragment implements SimpleDialog.OnDial
 
                 FormElement<?, ?>[] formElements = new FormElement[(2 * allMessages.size()) + 1];
                 int i = 0;
-                formElements[i++] = Input.spinner(DLG_ACCOUNTNAME, (ArrayList<String>) accountList)
+                formElements[i++] = Input.spinner(DLG_ACCOUNTNAME, (ArrayList<String>) getAccountList())
                         .hint(R.string.account_name_restore)
                         .required(true);
 
@@ -257,24 +293,60 @@ public class BackupRestore extends DialogFragment implements SimpleDialog.OnDial
                 return true;
             }
         }
-        if (which == BUTTON_NEGATIVE) return false;
+        if (which == BUTTON_NEGATIVE) {
+            // Cancelled anywhere in the flow: it is over, and the carrier dialog must go with
+            // it, otherwise its dim stays on the list until the user taps outside (review 2026-12-28).
+            dismissAllowingStateLoss();
+            return false;
+        }
         switch (dialogTag) {
+            case DIALOG_RESTORE_ERROR:
+            case DIALOG_RESTORE_NO_FILES: {
+                // Last dialog of a flow that produced nothing.
+                dismissAllowingStateLoss();
+                break;
+            }
+            case PROGRESS_DIALOG_RESTORE: {
+                // Cancel or back on the reading progress bar (which is neither COMPLETED nor
+                // NEGATIVE) ends the flow too.
+                dismissAllowingStateLoss();
+                break;
+            }
             case DLG_BACKUP_RESTORE_DIALOG_ACCOUNT: {
-                String dir = bundle.getString(DLG_DIR_ACCOUNTNAME);
-                SelectNotesDialog(dir);
+                if (which == BUTTON_POSITIVE) {
+                    String dir = bundle.getString(DLG_DIR_ACCOUNTNAME);
+                    SelectNotesDialog(dir);
+                } else {
+                    dismissAllowingStateLoss();
+                }
                 break;
             }
             case DLG_BACKUP_RESTORE_DIALOG: {
+                if (which != BUTTON_POSITIVE && which != BUTTON_NEUTRAL) {
+                    // Back press or external dismissal: import nothing, just close the flow.
+                    dismissAllowingStateLoss();
+                    break;
+                }
                 String accountName = bundle.getString(DLG_ACCOUNTNAME);
                 String dir = bundle.getString(DLG_DIR_ACCOUNTNAME);
+                // The ticks come from the result bundle, not from the in-memory note list: after
+                // a configuration change this instance is re-created and its list is empty, while
+                // the form dialog has kept its fields in its own arguments.
                 ArrayList<Uri> messageUris = new ArrayList<>();
-                for (String file : allNotes) {
-                    if (bundle.getBoolean(file) || which == BUTTON_NEUTRAL) {
-                        String destDirectory = getAppContext().getCacheDir().toString() + "/Import/" + dir + "/";
-                        messageUris.add(Uri.fromFile(new File(destDirectory + file)));
+                String destDirectory = getAppContext().getCacheDir().toString() + "/Import/" + dir + "/";
+                for (String key : bundle.keySet()) {
+                    if (!(bundle.get(key) instanceof Boolean)) continue;
+                    if (bundle.getBoolean(key) || which == BUTTON_NEUTRAL) {
+                        messageUris.add(Uri.fromFile(new File(destDirectory + key)));
                     }
                 }
-                if (!messageUris.isEmpty()) mCallback.onSelectedData(messageUris, accountName);
+                if (!messageUris.isEmpty() && mCallback != null) {
+                    mCallback.onSelectedData(messageUris, accountName);
+                } else if (messageUris.isEmpty()) {
+                    Log.w(TAG, "onResult: nothing selected (or state lost) - nothing restored");
+                }
+                // Handing the notes to the activity ends the flow.
+                dismissAllowingStateLoss();
                 break;
             }
         }

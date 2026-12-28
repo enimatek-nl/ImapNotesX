@@ -165,6 +165,7 @@
     <string name="CreateBackup_sum">Архивировать заметки в zip-файл.</string>
     <string name="RestoreBackup_sum">Восстановить одну или несколько заметок из файла zip.</string>
     <string name="no_notes_in_file">Архив не содержит записок</string>
+    <string name="restore_archive_failed">Не удалось прочитать архив: %1$s</string>
     <string name="translation">Перевод</string>
     <string name="german">Немецкий</string>
     <string name="chinese">Китайский</string>
